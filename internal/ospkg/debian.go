@@ -37,7 +37,7 @@ func (p *DebianManager) Install(pkg, version string) (bool, error) {
 
 	installCmd := new(exec.Cmd)
 	switch {
-	case strings.HasPrefix(pkg, "https://"):
+	case strings.HasPrefix(pkg, "https://"), strings.HasPrefix(pkg, "http://"):
 		pkgToInstall, err := fetch(pkg, "")
 		if err != nil {
 			return false, err
