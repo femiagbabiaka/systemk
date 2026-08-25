@@ -2,24 +2,42 @@ package provider
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestMkdirAll(t *testing.T) {
-	const dir = "/tmp/bliep/bla"
-	if err := os.MkdirAll(dir, 0750); err != nil {
-		t.Fatal(err)
+func TestWriteFileMode(t *testing.T) {
+	var tests = []struct {
+		mode os.FileMode
+	}{
+		{0644},
+		{0400},
+		{0750},
 	}
-	defer os.Remove(dir)
-	d, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
+
+	dir := t.TempDir()
+	for _, test := range tests {
+		// Empty uid/gid parse to -1, making the chown a no-op so the test
+		// runs unprivileged.
+		if err := writeFile(dir, "file", "", "", []byte("data"), test.mode); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(filepath.Join(dir, "file"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != test.mode {
+			t.Fatalf("expected mode %o, got %o", test.mode, fi.Mode().Perm())
+		}
 	}
-	if !d.IsDir() {
-		t.Fatal("expected directory, got something else")
+}
+
+func TestFileMode(t *testing.T) {
+	if m := fileMode(nil, 0644); m != 0644 {
+		t.Fatalf("expected default 0644, got %o", m)
 	}
-	// do again
-	if err := os.MkdirAll(dir, 0750); err != nil {
-		t.Fatal(err)
+	mode := int32(0400)
+	if m := fileMode(&mode, 0644); m != 0400 {
+		t.Fatalf("expected 0400, got %o", m)
 	}
 }
