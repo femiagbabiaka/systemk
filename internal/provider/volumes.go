@@ -50,8 +50,16 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 				continue
 			}
 
-			// v.Path should exist and be usuable by this pod. No checks are done here.
-			vol[v.Name] = ""
+			// Bind the host path at the container's mountPath. Every unit
+			// runs with TemporaryFileSystem=/var /run, so without a bind a
+			// hostPath under those trees resolves against an empty tmpfs —
+			// making host paths (and sockets shared between pods) invisible.
+			if v.HostPath.Type != nil && *v.HostPath.Type == corev1.HostPathDirectoryOrCreate {
+				if err := mkdirAllChown(v.HostPath.Path, hostPathPerms, uid, gid); err != nil {
+					return nil, err
+				}
+			}
+			vol[v.Name] = v.HostPath.Path
 
 		case v.EmptyDir != nil:
 			if which != volumeAll {
@@ -332,4 +340,8 @@ func (p *p) setupPaths(pod *corev1.Pod, path string, i int) (string, error) {
 	return dir, nil
 }
 
-const dirPerms = 02750
+const (
+	dirPerms = 02750
+	// hostPathPerms is what the kubelet uses for DirectoryOrCreate.
+	hostPathPerms = 0755
+)
