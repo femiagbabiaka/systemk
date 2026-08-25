@@ -57,7 +57,7 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 			if which != volumeAll {
 				continue
 			}
-			dir, err := p.setupPaths(pod, emptyDir, i)
+			dir, err := p.setupPaths(pod, emptyDir, i, emptyDirPerms)
 			if err != nil {
 				return nil, err
 			}
@@ -76,23 +76,24 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 				continue
 			}
 
-			dir, err := p.setupPaths(pod, secretDir, i)
+			dir, err := p.setupPaths(pod, secretDir, i, dirPerms)
 			if err != nil {
 				return nil, err
 			}
 			fnlog.Debugf("created %q for secret %q", dir, v.Name)
 
+			mode := fileMode(v.Secret.DefaultMode, os.FileMode(corev1.SecretVolumeSourceDefaultMode))
 			for k, v := range secret.StringData {
 				data, err := base64.StdEncoding.DecodeString(string(v))
 				if err != nil {
 					return nil, err
 				}
-				if err := writeFile(dir, k, uid, gid, data); err != nil {
+				if err := writeFile(dir, k, uid, gid, data, mode); err != nil {
 					return nil, err
 				}
 			}
 			for k, v := range secret.Data {
-				if err := writeFile(dir, k, uid, gid, []byte(v)); err != nil {
+				if err := writeFile(dir, k, uid, gid, []byte(v), mode); err != nil {
 					return nil, err
 				}
 			}
@@ -110,25 +111,27 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 				continue
 			}
 
-			dir, err := p.setupPaths(pod, configmapDir, i)
+			dir, err := p.setupPaths(pod, configmapDir, i, configMapPerms)
 			if err != nil {
 				return nil, err
 			}
 			fnlog.Debugf("created %q for configmap %q", dir, v.Name)
 
+			mode := fileMode(v.ConfigMap.DefaultMode, os.FileMode(corev1.ConfigMapVolumeSourceDefaultMode))
 			for k, v := range configMap.Data {
-				if err := writeFile(dir, k, uid, gid, []byte(v)); err != nil {
+				if err := writeFile(dir, k, uid, gid, []byte(v), mode); err != nil {
 					return nil, err
 				}
 			}
 			for k, v := range configMap.BinaryData {
-				if err := writeFile(dir, k, uid, gid, v); err != nil {
+				if err := writeFile(dir, k, uid, gid, v, mode); err != nil {
 					return nil, err
 				}
 			}
 			vol[v.Name] = dir
 
 		case v.Projected != nil:
+			projMode := fileMode(v.Projected.DefaultMode, os.FileMode(corev1.ProjectedVolumeSourceDefaultMode))
 			for _, source := range v.Projected.Sources {
 				switch {
 				case source.ServiceAccountToken != nil:
@@ -147,7 +150,7 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 							if k == "kubernetes.io/service-account.name" && a == pod.Spec.ServiceAccountName {
 								// this is the secret we're after. Now the projected service account has a path element, which is the only path
 								// we want from this secret, but it could still be in StringData or Data
-								dir, err := p.setupPaths(pod, secretDir, i)
+								dir, err := p.setupPaths(pod, secretDir, i, dirPerms)
 								if err != nil {
 									return nil, err
 								}
@@ -158,12 +161,12 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 									if err != nil {
 										return nil, err
 									}
-									if err := writeFile(dir, k, uid, gid, data); err != nil {
+									if err := writeFile(dir, k, uid, gid, data, projMode); err != nil {
 										return nil, err
 									}
 								}
 								for k, v := range secret.Data {
-									if err := writeFile(dir, k, uid, gid, []byte(v)); err != nil {
+									if err := writeFile(dir, k, uid, gid, []byte(v), projMode); err != nil {
 										return nil, err
 									}
 								}
@@ -182,27 +185,28 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 						continue
 					}
 
-					dir, err := p.setupPaths(pod, secretDir, i)
+					dir, err := p.setupPaths(pod, secretDir, i, dirPerms)
 					if err != nil {
 						return nil, err
 					}
 					fnlog.Debugf("created %q for projected secret %q", dir, v.Name)
 
 					for _, keyToPath := range source.ConfigMap.Items {
+						mode := fileMode(keyToPath.Mode, projMode)
 						for k, v := range secret.StringData {
 							if keyToPath.Key == k {
 								data, err := base64.StdEncoding.DecodeString(string(v))
 								if err != nil {
 									return nil, err
 								}
-								if err := writeFile(dir, keyToPath.Path, uid, gid, data); err != nil {
+								if err := writeFile(dir, keyToPath.Path, uid, gid, data, mode); err != nil {
 									return nil, err
 								}
 							}
 						}
 						for k, v := range secret.Data {
 							if keyToPath.Key == k {
-								if err := writeFile(dir, keyToPath.Path, uid, gid, []byte(v)); err != nil {
+								if err := writeFile(dir, keyToPath.Path, uid, gid, []byte(v), mode); err != nil {
 									return nil, err
 								}
 							}
@@ -219,23 +223,24 @@ func (p *p) volumes(pod *corev1.Pod, which Volume) (map[string]string, error) {
 						continue
 					}
 
-					dir, err := p.setupPaths(pod, configmapDir, i)
+					dir, err := p.setupPaths(pod, configmapDir, i, configMapPerms)
 					if err != nil {
 						return nil, err
 					}
 					fnlog.Debugf("created %q for projected configmap %q", dir, v.Name)
 
 					for _, keyToPath := range source.ConfigMap.Items {
+						mode := fileMode(keyToPath.Mode, projMode)
 						for k, v := range configMap.Data {
 							if keyToPath.Key == k {
-								if err := writeFile(dir, keyToPath.Path, uid, gid, []byte(v)); err != nil {
+								if err := writeFile(dir, keyToPath.Path, uid, gid, []byte(v), mode); err != nil {
 									return nil, err
 								}
 							}
 						}
 						for k, v := range configMap.BinaryData {
 							if keyToPath.Key == k {
-								if err := writeFile(dir, keyToPath.Path, uid, gid, v); err != nil {
+								if err := writeFile(dir, keyToPath.Path, uid, gid, v, mode); err != nil {
 									return nil, err
 								}
 							}
@@ -259,14 +264,18 @@ func mkdirAllChown(path string, perm os.FileMode, uid, gid string) error {
 	if err := os.MkdirAll(path, perm); err != nil {
 		return err
 	}
+	// MkdirAll's perm is masked by the umask; chmod to make it exact.
+	if err := os.Chmod(path, perm); err != nil {
+		return err
+	}
 
 	return chown(path, uid, gid)
 }
 
-// writeFile writes data in to a tmp file in dir and chowns it to uid/gid and
-// then moves it over file. Note 'file': This mv fails for directories. Those need
-// to be removed first? (This is not done yet)
-func writeFile(dir, file, uid, gid string, data []byte) error {
+// writeFile writes data in to a tmp file in dir, chowns it to uid/gid,
+// chmods it to mode and then moves it over file. Note 'file': This mv fails
+// for directories. Those need to be removed first? (This is not done yet)
+func writeFile(dir, file, uid, gid string, data []byte, mode os.FileMode) error {
 	fnlog := log.
 		WithField("dir", dir).
 		WithField("file", file)
@@ -285,13 +294,28 @@ func writeFile(dir, file, uid, gid string, data []byte) error {
 		x = len(data)
 	}
 	fnlog.Debugf("writing data %q to path %q", data[:x], tmpfile.Name())
-	if err := ioutil.WriteFile(tmpfile.Name(), data, 0640); err != nil {
+	if err := ioutil.WriteFile(tmpfile.Name(), data, mode); err != nil {
+		return err
+	}
+	// WriteFile's perm only applies to files it creates, and TempFile already
+	// created this one as 0600 — chmod explicitly (this also sidesteps the
+	// umask).
+	if err := os.Chmod(tmpfile.Name(), mode); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, file)
 	fnlog.Debugf("renaming %q to %q", tmpfile.Name(), path)
 
 	return os.Rename(tmpfile.Name(), path)
+}
+
+// fileMode converts a mode from the volume API to an os.FileMode, falling
+// back to the given default (the API's documented default) when unset.
+func fileMode(mode *int32, def os.FileMode) os.FileMode {
+	if mode == nil {
+		return def
+	}
+	return os.FileMode(*mode)
 }
 
 // chown chowns name with uid and gid.
@@ -314,7 +338,10 @@ func cleanPodEphemeralVolumes(podId string) error {
 	return os.RemoveAll(podEphemeralVolumes)
 }
 
-func (p *p) setupPaths(pod *corev1.Pod, path string, i int) (string, error) {
+// setupPaths creates the on-disk directory for volume i of the pod and
+// returns it. perm applies to the volume directory itself — the future bind
+// mount target, whose mode is what the unit's processes see.
+func (p *p) setupPaths(pod *corev1.Pod, path string, i int, perm os.FileMode) (string, error) {
 	id := string(pod.ObjectMeta.UID)
 	uid, gid, err := uidGidFromSecurityContext(pod, p.config.OverrideRootUID)
 	if err != nil {
@@ -326,10 +353,19 @@ func (p *p) setupPaths(pod *corev1.Pod, path string, i int) (string, error) {
 		return "", err
 	}
 	dir = filepath.Join(dir, fmt.Sprintf("#%d", i))
-	if err := mkdirAllChown(dir, dirPerms, uid, gid); err != nil {
+	if err := mkdirAllChown(dir, perm, uid, gid); err != nil {
 		return "", err
 	}
 	return dir, nil
 }
 
-const dirPerms = 02750
+const (
+	dirPerms = 02750
+	// Directory modes for the bind-mount targets, matching what the kubelet
+	// sets up: emptyDirs are world-writable (the unit's own users must be
+	// able to use them), configMaps world-traversable (their content is not
+	// secret and daemons commonly drop privileges). Secret dirs stay at the
+	// stricter dirPerms.
+	emptyDirPerms  = 0777
+	configMapPerms = 0755
+)
