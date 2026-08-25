@@ -106,6 +106,12 @@ type Opts struct {
 	// OverrideRootUID maps the root user to this UID (defaults to 0).
 	OverrideRootUID int
 
+	// PackageInstallEnv holds extra KEY=VALUE environment entries passed to
+	// package installation (the install env is otherwise scrubbed). Some
+	// packages' maintainer scripts key off environment variables, e.g. to
+	// skip steps that only make sense on fully provisioned hosts.
+	PackageInstallEnv []string
+
 	// Version carries the systemk version.
 	Version string
 }

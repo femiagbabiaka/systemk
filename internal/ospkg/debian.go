@@ -14,7 +14,11 @@ import (
 )
 
 // DebianManager manages packages on Debian.
-type DebianManager struct{}
+type DebianManager struct {
+	// ExtraEnv holds extra KEY=VALUE entries for the package install
+	// environment, which is otherwise scrubbed.
+	ExtraEnv []string
+}
 
 var _ Manager = (*DebianManager)(nil)
 
@@ -63,6 +67,7 @@ func (p *DebianManager) Install(pkg, version string) (bool, error) {
 	for _, env := range []string{"PATH", "HOME", "LOGNAME"} {
 		installCmd.Env = append(installCmd.Env, env+"="+os.Getenv(env))
 	}
+	installCmd.Env = append(installCmd.Env, p.ExtraEnv...)
 
 	fnlog.Infof("running %s", installCmd)
 	if out, err := installCmd.CombinedOutput(); err != nil {
