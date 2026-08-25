@@ -80,7 +80,7 @@ func New(ctx context.Context, config *Opts, podWatcher kubernetes.PodResourceMan
 	systemID := system.ID()
 	switch systemID {
 	case "debian", "ubuntu":
-		p.pkgManager = new(ospkg.DebianManager)
+		p.pkgManager = &ospkg.DebianManager{ExtraEnv: config.PackageInstallEnv}
 
 		// Just installed pre-requisites instead of pointing to the docs.
 		log.Infof("installing %s, to prevent installed daemons from starting", "policyrcd-script-zg2")
