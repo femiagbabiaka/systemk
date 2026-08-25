@@ -36,6 +36,14 @@ func TestImage(t *testing.T) {
 			osReleaseFilePath: "testdata/os-release-ubuntu2004",
 			expected:          "Ubuntu 20.04.1 LTS",
 		},
+		{
+			osReleaseFilePath: "testdata/os-release-ubuntu2404",
+			expected:          "Ubuntu 24.04.4 LTS",
+		},
+		{
+			osReleaseFilePath: "testdata/os-release-ubuntu2604",
+			expected:          "Ubuntu 26.04 LTS",
+		},
 	}
 
 	for _, test := range tests {
@@ -57,6 +65,17 @@ func TestID(t *testing.T) {
 		},
 		{
 			osReleaseFilePath: "testdata/os-release-ubuntu2004",
+			expected:          "ubuntu",
+		},
+		{
+			// VERSION_ID= precedes ID= on noble; a substring search
+			// returns "24.04" instead of "ubuntu".
+			osReleaseFilePath: "testdata/os-release-ubuntu2404",
+			expected:          "ubuntu",
+		},
+		{
+			// Same field order as noble.
+			osReleaseFilePath: "testdata/os-release-ubuntu2604",
 			expected:          "ubuntu",
 		},
 	}

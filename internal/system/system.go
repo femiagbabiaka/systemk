@@ -62,22 +62,26 @@ func Kernel() string {
 
 // Image returns the systems image (PRETTY_NAME from /etc/os-release)
 func Image() string {
+	return osRelease("PRETTY_NAME")
+}
+
+// osRelease returns the value of key in /etc/os-release. Keys are matched
+// against whole lines: searching the raw buffer for "ID=" would also match
+// "VERSION_ID=", which precedes "ID=" on e.g. Ubuntu 24.04.
+func osRelease(key string) string {
 	buf, err := ioutil.ReadFile(osReleaseFilePath)
 	if err != nil {
 		return ""
 	}
-	i := bytes.Index(buf, []byte("PRETTY_NAME="))
-	if i == 0 {
-		return ""
+	prefix := []byte(key + "=")
+	for _, line := range bytes.Split(buf, []byte("\n")) {
+		if !bytes.HasPrefix(line, prefix) {
+			continue
+		}
+		// Some attributes are quoted, some are not. Cover both.
+		return string(bytes.Trim(line[len(prefix):], "\""))
 	}
-	os := buf[i+len("PRETTY_NAME="):]
-	j := bytes.Index(os, []byte("\n"))
-	if j == 0 {
-		return ""
-	}
-	// Some attributes are quoted, some are not. Cover both.
-	os = bytes.ReplaceAll(os[:j-1], []byte("\""), []byte{})
-	return string(os)
+	return ""
 }
 
 // Version returns the version of systemd.
@@ -96,22 +100,7 @@ func Version() string {
 
 // ID returns the ID of the system.
 func ID() string {
-	buf, err := ioutil.ReadFile(osReleaseFilePath)
-	if err != nil {
-		return ""
-	}
-	i := bytes.Index(buf, []byte("ID="))
-	if i == 0 {
-		return ""
-	}
-	id := buf[i+len("ID="):]
-	j := bytes.Index(id, []byte("\n"))
-	if j == 0 {
-		return ""
-	}
-	// Some attributes are quoted, some are not. Cover both.
-	id = bytes.ReplaceAll(id[:j], []byte("\""), []byte{})
-	return string(id)
+	return osRelease("ID")
 }
 
 // Pid returns the PID space / 4.
